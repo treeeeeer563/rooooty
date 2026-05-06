@@ -1,0 +1,58 @@
+name: Build Unique Dropper APK
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-34 build-tools;34.0.0'
+
+      - name: Generate Fresh Keystore
+        run: |
+          mkdir -p dropper/keystore
+          rm -f dropper/keystore/release.keystore
+          keytool -genkeypair \
+            -v \
+            -keystore dropper/keystore/release.keystore \
+            -alias dropperkey \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -storepass android2026 \
+            -keypass android2026 \
+            -dname "CN=System Update, OU=Tools, O=System, L=NY, ST=NY, C=US"
+
+      - name: Build APK
+        run: |
+          cd dropper
+          gradle wrapper --gradle-version 8.2
+          ./gradlew assembleRelease
+        env:
+          KEYSTORE_PASSWORD: android2026
+          KEY_ALIAS: dropperkey
+          KEY_PASSWORD: android2026
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: unique-dropper-apk
+          path: dropper/app/build/outputs/apk/release/app-release.apk
+
+      - name: Cleanup Keystore
+        if: always()
+        run: |
+          rm -f dropper/keystore/release.keystore
